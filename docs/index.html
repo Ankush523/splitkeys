@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Split Keys notes</title>
+  <meta name="description" content="Engineering notes for Split Keys, an offline escape room on the Offline Protocol mesh SDK." />
+  <style>
+    :root { --ink: #1c1915; --muted: #5c564c; --paper: #f7f4ee; --brass: #8a6232; --rule: #e4ddd0; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Iowan Old Style", Palatino, Georgia, serif;
+      font-size: 1.125rem;
+      line-height: 1.6;
+    }
+    main { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+    p.kicker {
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.75rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--brass);
+      margin: 0 0 0.75rem;
+    }
+    h1 { font-weight: 500; font-size: 2.25rem; letter-spacing: -0.02em; margin: 0 0 0.75rem; }
+    a { color: var(--brass); }
+    article {
+      border-top: 1px solid var(--rule);
+      padding-top: 1.25rem;
+      margin-top: 1.5rem;
+    }
+    h2 { font-size: 1.35rem; font-weight: 500; margin: 0 0 0.4rem; }
+    .meta { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 0.85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="kicker">Split Keys</p>
+    <h1>Notes</h1>
+    <p>Engineering notes that track the repository. The app itself lives in <code>engine/</code> and <code>mobile/</code>.</p>
+    <article>
+      <p class="meta">6 December 2026</p>
+      <h2><a href="blog/building-splitkeys-with-the-offline-protocol-sdk.html">The script stays on the GM phone</a></h2>
+      <p>How the escape room uses <code>@offline-protocol/mesh-sdk</code> 0.31: a host-authoritative engine, a one-hop encrypted session, and a Bluetooth room helper. Drafted for the Offline Protocol engineering blog.</p>
+    </article>
+  </main>
+</body>
+</html>

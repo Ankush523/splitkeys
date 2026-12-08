@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Building an offline escape room on the Offline Protocol mesh SDK</title>
+  <meta name="description" content="How Split Keys keeps an escape-room script on the GM phone and uses @offline-protocol/mesh-sdk 0.31 for encrypted Bluetooth sessions between phones." />
+  <meta name="author" content="Split Keys" />
+  <meta property="og:title" content="Building an offline escape room on the Offline Protocol mesh SDK" />
+  <meta property="og:description" content="The story pack stays on the GM phone. The mesh SDK finds the other phones and delivers encrypted JSON. A walk through the Split Keys engine and room helper." />
+  <meta property="og:type" content="article" />
+  <meta property="article:published_time" content="2026-12-06" />
+  <style>
+    :root {
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --rule: #e4ddd0;
+      --paper: #f7f4ee;
+      --code-bg: #efeae1;
+      --brass: #8a6232;
+      --brass-soft: #f3eadb;
+      --max: 42rem;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+      font-size: 1.125rem;
+      line-height: 1.65;
+    }
+    a { color: var(--brass); text-underline-offset: 0.18em; }
+    a:hover { color: var(--ink); }
+    .wrap { max-width: var(--max); margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
+    header.mast p.kicker {
+      margin: 0 0 0.75rem;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.75rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--brass);
+    }
+    h1 {
+      font-weight: 500;
+      font-size: clamp(2rem, 5vw, 2.75rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin: 0 0 1rem;
+    }
+    .dek { font-size: 1.25rem; line-height: 1.45; color: var(--muted); margin: 0 0 1.25rem; }
+    .meta {
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.85rem;
+      color: var(--muted);
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+      padding: 0.75rem 0;
+      margin: 0 0 2rem;
+    }
+    nav.toc {
+      background: var(--brass-soft);
+      padding: 1rem 1.25rem;
+      margin: 0 0 2.5rem;
+    }
+    nav.toc strong {
+      display: block;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 0.4rem;
+    }
+    nav.toc ol { margin: 0; padding-left: 1.2rem; }
+    nav.toc li { margin: 0.2rem 0; }
+    nav.toc a { text-decoration: none; }
+    nav.toc a:hover { text-decoration: underline; }
+    h2 {
+      font-weight: 500;
+      font-size: 1.55rem;
+      line-height: 1.25;
+      margin: 2.75rem 0 0.75rem;
+      letter-spacing: -0.015em;
+    }
+    h3 { font-weight: 600; font-size: 1.15rem; margin: 1.75rem 0 0.4rem; }
+    p { margin: 0 0 1rem; }
+    ul, ol { margin: 0 0 1rem; padding-left: 1.25rem; }
+    li { margin: 0.35rem 0; }
+    figure {
+      margin: 1.5rem 0 1.75rem;
+      padding: 0;
+    }
+    figcaption {
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 0.6rem;
+    }
+    pre, code {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+    }
+    code {
+      background: var(--code-bg);
+      padding: 0.1em 0.35em;
+    }
+    pre {
+      background: #241f1a;
+      color: #f4efe6;
+      padding: 1rem 1.1rem;
+      overflow-x: auto;
+      line-height: 1.5;
+      margin: 0 0 1rem;
+    }
+    pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
+    .flow {
+      display: grid;
+      gap: 0.5rem;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.92rem;
+    }
+    .flow .row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 0.5rem;
+      align-items: stretch;
+    }
+    .box {
+      border: 1px solid var(--ink);
+      padding: 0.65rem 0.75rem;
+      background: white;
+    }
+    .box strong { display: block; font-size: 0.95rem; }
+    .box span { display: block; color: var(--muted); font-size: 0.8rem; margin-top: 0.2rem; }
+    .arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--brass);
+      min-width: 4.5rem;
+      text-align: center;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.92rem;
+      margin: 0 0 1.25rem;
+    }
+    th, td {
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--rule);
+      padding: 0.45rem 0.5rem 0.45rem 0;
+    }
+    th { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+    td code { font-size: 0.78rem; }
+    .callout {
+      border-left: 3px solid var(--brass);
+      padding: 0.2rem 0 0.2rem 1rem;
+      margin: 1.25rem 0 1.5rem;
+    }
+    footer.colophon {
+      margin-top: 3rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--rule);
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    @media (max-width: 640px) {
+      .flow .row { grid-template-columns: 1fr; }
+      .arrow { min-width: 0; justify-content: flex-start; padding: 0.15rem 0; }
+    }
+  </style>
+</head>
+<body>
+  <article class="wrap">
+    <header class="mast">
+      <p class="kicker">Offline Protocol engineering · Split Keys</p>
+      <h1>The script stays on the GM phone</h1>
+      <p class="dek">Split Keys is an escape room that runs on the phones in the room. One device holds the story. The others hold a seat. <code>@offline-protocol/mesh-sdk</code> 0.31 is how those phones find each other and exchange JSON when the building’s network is irrelevant.</p>
+      <p class="meta">6 December 2026 · Draft for the Offline Protocol engineering blog · Code referenced from the Split Keys repository on <code>main</code></p>
+    </header>
+
+    <nav class="toc" aria-label="Contents">
+      <strong>Contents</strong>
+      <ol>
+        <li><a href="#constraint">The constraint</a></li>
+        <li><a href="#boundary">Where the SDK starts and stops</a></li>
+        <li><a href="#messages">What actually crosses the radio</a></li>
+        <li><a href="#sessions">Encrypted sessions, one hop</a></li>
+        <li><a href="#ble">Why the room helper is longer than the game</a></li>
+        <li><a href="#ordering">Epochs, versions, and a dropped link</a></li>
+        <li><a href="#unused">What this game leaves unused</a></li>
+        <li><a href="#wire">Wiring a session</a></li>
+        <li><a href="#copy">What to copy</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="constraint">The constraint</h2>
+    <p>An escape room is a secrecy problem that happens to be social. If every phone loads <code>content/locked-study/script.json</code>, the safe combination is a file read away from the solution. Split Keys loads that pack on the game master’s phone and nowhere else. Players receive a <code>PlayerView</code>: their clues, the lock labels, a status of locked, available, or solved, the shared briefing, and the names at the table. <code>LockView</code> has no solution field. Wrong guesses stay on the host as an attempt count. After any puzzle has been missed three times, the GM view marks the table stuck. The player view includes neither the count nor the solution.</p>
+    <p>The same phone may also sit a player. Two-device playtests do this on purpose: the GM claims an in-process seat whose id is <code>__local_seat__</code>. That seat is delivered by a function call. It never becomes a mesh peer, and <code>Host.push</code> skips it when fanning state out to the radio. Clues written for empty roles are redistributed across the people who did sit down, which is why a Historian and a Linguist can finish a four-role skeleton. The redistribution rule lives in the engine, beside the tests, and it does not depend on who is nearby.</p>
+
+    <h2 id="boundary">Where the SDK starts and stops</h2>
+    <p>The repository is a small workspace. <code>engine/</code> is plain TypeScript: pack validation, the room runtime, and the host/seat protocol. It imports nothing from React Native and nothing from Offline Protocol. <code>mobile/</code> is the app. The only module that constructs an SDK client is <code>mobile/src/mesh/</code>.</p>
+    <p>The package on the app is <code>@offline-protocol/mesh-sdk</code> at <code>^0.31.0</code>. There is one class the room holds, <code>OfflineProtocol</code>, plus <code>MeshServices</code> for advertising a room and <code>MessagePriority</code> for sends. A Metro config watches the <code>engine/</code> folder and resolves modules from both <code>mobile/node_modules</code> and the workspace root. It does not alias the SDK. The React Native entry loads a one-line polyfill, <code>react-native-get-random-values</code>, so the SDK can read <code>crypto.getRandomValues</code>.</p>
+    <p>Application code in the repository is MIT-0. The README states the other half of that bargain: embedding <code>@offline-protocol/mesh-sdk</code> requires AGPL-3.0-only, or a commercial license from Offline Protocol.</p>
+
+    <figure>
+      <div class="flow" role="img" aria-label="GM host and player seat exchange engine messages through NearbyRoom">
+        <div class="row">
+          <div class="box">
+            <strong>GM phone</strong>
+            <span>Story pack on disk. <code>Host</code> owns seats, solutions, timer, chapter.</span>
+          </div>
+          <div class="arrow">views →<br />← intents</div>
+          <div class="box">
+            <strong>Player phone</strong>
+            <span><code>Seat</code> stores the latest view. It can join, submit a code, or ask for a hint.</span>
+          </div>
+        </div>
+        <div class="box">
+          <strong>NearbyRoom → one OfflineProtocol</strong>
+          <span>Bluetooth on every platform. Wi-Fi Direct, auto-accept, on Android only. Internet, Nostr, and Reticulum off. Hop limit 1. App payload is <code>{ t: "app", d: Msg }</code>, encrypted by the SDK’s 1:1 session.</span>
+        </div>
+      </div>
+      <figcaption>Figure 1. The engine decides what a message means. The SDK decides whether it can be delivered to a direct neighbor.</figcaption>
+    </figure>
+
+    <h2 id="messages">What actually crosses the radio</h2>
+    <p>Two protocols are stacked, and confusing them is how a room implementation grows a second source of truth.</p>
+    <p>The outer envelope is the room helper’s. Every send is JSON with a tag <code>t</code>. <code>app</code> carries the game payload in <code>d</code>. <code>bye</code> means the sender is leaving. <code>group</code> carries an MLS group id, and the escape room never sends it, because the session does not enable group mode. Encode counts UTF-8 bytes and throws above 16 KiB. Decode rejects a JavaScript string longer than that same number, which matches for the ASCII payloads this game sends, then checks the tag. Anything else is dropped.</p>
+    <p>The inner value is an engine <code>Msg</code>. The host is the only process allowed to assign a seat, accept a code, advance a chapter, or decide that the room is won or lost. A seat sends intents. A host sends projections.</p>
+
+    <table>
+      <caption class="meta" style="border:0;padding:0 0 0.4rem">Engine messages inside <code>d</code>. Directions are from the process that is allowed to send them.</caption>
+      <thead>
+        <tr><th>Tag</th><th>From</th><th>Effect</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>hello</code></td><td>Seat</td><td>The host replies with <code>room</code> if this peer has no seat, or pushes state if it does.</td></tr>
+        <tr><td><code>room</code></td><td>Host</td><td>Title, seated count, capacity, and phase. The seat stores it. The join sheet does not read it; that list is the mesh service announcement.</td></tr>
+        <tr><td><code>join</code></td><td>Seat</td><td>Take the next open lobby seat under this display name. A repeat from the same peer updates the name.</td></tr>
+        <tr><td><code>assign</code></td><td>Host</td><td>Seat index and role. For The Locked Study, seat 0 is the Historian.</td></tr>
+        <tr><td><code>state</code></td><td>Host</td><td>A <code>PlayerView</code> for that seat only. Clue bodies for other seats are absent.</td></tr>
+        <tr><td><code>submit_code</code></td><td>Seat</td><td>Puzzle id and the typed code. The host compares it to <code>script.puzzles[id].solution</code>.</td></tr>
+        <tr><td><code>hint_request</code></td><td>Seat</td><td>Marks the seat as asking. The GM view shows it. No hint is generated on the player phone.</td></tr>
+        <tr><td><code>hint</code></td><td>Host</td><td>Copy the GM chose to send. The seat appends it to the clue list it already has.</td></tr>
+        <tr><td><code>full</code> / <code>closed</code></td><td>Host</td><td>Lobby refused the seat, or the GM ended the session.</td></tr>
+      </tbody>
+    </table>
+
+    <p>A code attempt from the Linguist’s phone is one object, nested, and then handed to <code>sendMessage</code> with high priority:</p>
+<pre><code>{
+  "t": "app",
+  "d": { "t": "submit_code", "puzzleId": "p_desk", "code": "…" }
+}</code></pre>
+    <p>The player phone does not learn whether the code was right by inspecting that message. <code>Host.message</code> runs <code>submitCode</code>, replaces its runtime, and <code>push</code>es a new view. The seat renders whatever view arrives. That is the whole trust boundary: a modified client can spam guesses, and it can show its user a lie locally, and it cannot mark <code>p_safe</code> solved for anyone else.</p>
+    <p>Tapping a room in the join sheet fires both layers at once. <code>seat.join</code> records the chosen host and emits <code>{ t: "join" }</code>. <code>room.join</code> asks the SDK for a connection. The SDK queues the app message until the encrypted session exists. On the GM phone, accepting the connection is what makes the peer visible to the engine; the <code>join</code> message is what takes a chair. A phone can be a Bluetooth neighbor and still receive <code>full</code> once the lobby has closed or every seat is taken.</p>
+
+    <h2 id="sessions">Encrypted sessions, one hop</h2>
+    <p>The play path calls <code>useNearbyRoom</code> with an app id and three callbacks. It does not pass <code>group: true</code>. These are the fields in <code>bluetoothMeshProtocolConfig</code> that fix that choice. Reliability sits beside them: a 10 second ack timeout, 8 retries, and an outbox kept for 180 seconds.</p>
+<pre><code>return {
+  appId,                       // "splitkeys" on every install
+  profile: 'default',
+  transports: {
+    ble: { enabled: true },
+    wifiDirect: { enabled: Platform.OS === 'android', autoAccept: true },
+    internet: { enabled: false },
+    nostr: { enabled: false },
+    reticulum: { enabled: false },
+  },
+  network: { initialTtl: 1 },
+  meshRelay: { maxTtl: 1, denseMaxTtl: 1 },
+  relay: { allowRelay: false, relayPriority: 'never' },
+  group: { relayEnabled: false, relayBroadcastEnabled: false },
+  encryption: { enabled: true, autoKeyExchange: true, storePending: true },
+};</code></pre>
+    <p>The app id is the string <code>splitkeys</code>. The room helper treats it as a scope for BLE, discovery, and storage. It is not a portal application id. The advertised service id is <code>splitkeys-room</code>, version <code>"1"</code>, with the story title in the service capabilities. <code>room.host("The Locked Study")</code> is why the other phone’s sheet shows that name. A breaking change to the room protocol is a bump of <code>SERVICE_VERSION</code>; announcements from any other version are ignored.</p>
+    <p>Identity comes up before any of that. <code>start()</code> requests Android’s nearby permissions, constructs <code>OfflineProtocol</code>, subscribes to <code>all</code> before <code>start()</code> so the first event is not missed, then initializes MLS from secure storage if the SDK has not already. It polls <code>localAddress()</code> for up to 15 seconds. A discovered host is listed only when its provider address starts with <code>off1</code>. iOS often reports Bluetooth as off for a moment after start, so the helper polls <code>isBluetoothEnabled</code> for ten seconds before failing the session. Android can call <code>requestEnableBluetooth</code>.</p>
+    <p>Once a neighbor exists, the room helper asks the SDK for the establishment state. If a key package is already waiting and the session is neither <code>SessionConfirmed</code> nor <code>SessionPending</code>, it calls <code>establishSecureSession</code> and backs off, up to six times. Both the host and the joining phone do this. Application sends go through <code>sendMessage</code> with high priority. The comment on that call is the contract the game relies on: the SDK queues the payload until the encrypted session is up, then retries until the message is acknowledged. Split Keys does not add a second reliability layer on top.</p>
+    <p>The room helper can also sign an arbitrary string with <code>signData</code> and check it with <code>verifySignature</code>. Verification fails unless <code>deriveAddress</code> of the enclosed public key equals the peer address the caller claims. A signature from a freshly generated key is not a signature from the neighbor you joined. The escape-room session does not call <code>sign</code> or <code>verify</code>. Authority is the host process, and confidentiality of the 1:1 session is the SDK’s. App-level signatures would need a canonical encoding this envelope layer does not have: <code>JSON.stringify</code> follows key insertion order, and nothing here normalizes it.</p>
+
+    <div class="callout">
+      <p>iOS declares local-network and Bonjour usage, including <code>_offlineprotocol._tcp</code>, in <code>Info.plist</code>. The session config that Split Keys actually starts does not enable an internet transport. The path that runs a room is Bluetooth, plus Wi-Fi Direct when the phone is Android.</p>
+    </div>
+
+    <h2 id="ble">Why the room helper is longer than the game</h2>
+    <p>The engine’s <code>Host</code> and <code>Seat</code> assume that <code>peerUp</code> and <code>peerDown</code> mean something about the chair. A Bluetooth link does not. It disappears and comes back. The helper’s job is to present a stable peer list to the engine anyway.</p>
+    <ul>
+      <li>Discovery queries are throttled to once every six seconds. The comment in the helper is blunt about why: they flood BLE.</li>
+      <li>A host that stops answering is removed after twenty seconds. First-seen order is preserved so rows do not jump while the list refreshes.</li>
+      <li>Service discovery can gossip past a direct link. The join sheet only lists a host once <code>neighbor_discovered</code> or the topology says the link is BLE and adjacent. Everyone else waits in a side map, capped at 32.</li>
+      <li>A join request waits two seconds after the neighbor is first seen, then repeats every eight seconds until acceptance or ninety seconds have passed. The helper does this because a request on a fresh link can be lost.</li>
+      <li>The host re-registers the service every eight seconds. That survives a BLE restart without making the GM tap “host” again.</li>
+      <li>A missing neighbor is not a departed player for twenty seconds. If the link returns inside that window, the engine never sees <code>peerDown</code>.</li>
+    </ul>
+    <p>Leaving is serialized. Each start bumps a generation counter, and any in-flight start from the previous generation exits when it notices. <code>stop()</code> sends <code>bye</code>, unregisters the service if this device was hosting, then <code>stop</code>s and <code>destroy</code>s the protocol. On Android it waits three seconds between those two calls, because native BLE teardown is not finished when <code>stop()</code> resolves. The next <code>host()</code> awaits that teardown. A second <code>OfflineProtocol</code> beside the room would race the radio the helper just spent that pause releasing.</p>
+    <p>Permissions match the same boundary. On Android 12 and newer the helper asks for scan, advertise, and connect. On older Android it asks for fine location, which is what scan required then. iOS prompts from the Bluetooth usage strings; the helper returns immediately on that platform. The checked-in application manifest declares <code>INTERNET</code> and does not itself declare the Bluetooth permissions. Those are requested in JavaScript before <code>OfflineProtocol.start()</code>.</p>
+
+    <h2 id="ordering">Epochs, versions, and a dropped link</h2>
+    <p>The SDK’s retries answer whether a message was acknowledged. They do not answer whether it is still the room. <code>Host</code> keeps an epoch, chosen once in the constructor, and a counter <code>v</code> that increments on every <code>push</code>. Each <code>state</code> view carries both. The seat applies a view when the epoch differs, or when the counter is newer:</p>
+<pre><code>if (cur &amp;&amp; cur.epoch === m.view.epoch &amp;&amp; cur.v &gt;= m.view.v) return;
+this.view = m.view;</code></pre>
+    <p>A reordered or duplicated push from the same GM process cannot rewind a solved lock. A GM who force-quits and hosts again is a new epoch, so the first view from the new process replaces the old one instead of being discarded as stale. The seat also sends <code>hello</code> when a peer appears and re-sends <code>join</code> if that peer is the host it already chose. Combined with the twenty-second grace period, a brief BLE drop looks like a pause in the clue list, and a real departure flips the seat to “link lost” until the host is back.</p>
+    <p>The timer is the same idea in miniature. It runs on the GM phone, once a second, and players learn the remaining time because it is a field on the next view. A player phone with a wrong clock cannot expire the room early. When the clock hits zero, the host phase becomes <code>lost</code> and that fact rides out with everything else.</p>
+    <p><code>engine/session.test.ts</code> drives this without a radio: two seats join, codes are submitted in dependency order, the room escapes, and a second test checks that vacant-role clues land on the people who sat down. <code>parse</code> returns null unless the string is JSON with a <code>t</code> tag. The mobile bridge does not use <code>parse</code>. The envelope layer has already parsed JSON, and <code>wireMsg</code> only checks that <code>t</code> is a string. Unknown tags fall out of the <code>switch</code> in <code>Host.message</code> and <code>Seat.message</code>. That is enough for a cooperative room. It is not a schema validator.</p>
+
+    <h2 id="unused">What this game leaves unused</h2>
+    <p>The mesh module exports three capabilities the escape room does not turn on. They are real, and they solve different problems.</p>
+    <h3>Group mode and DataStore</h3>
+    <p>Pass <code>group: true</code> and the host calls <code>meshCreateGroup</code>, invites each member once a key package is pending, and tells the member the group id. The member adopts the group after the SDK has processed the Welcome. The resulting id is a space id for <code>DataStore</code>. Hop limit rises to 3 and relay is allowed, so group traffic can cross an intermediate phone. Split Keys keeps the story in one <code>Host</code> instead of a replicated document. A shared document would put pack data, including solutions, onto every member that replicated the space. That is the failure mode from the first section.</p>
+    <h3>A relay phone</h3>
+    <p><code>useMeshRelay</code> starts the same SDK with a hop limit of 3, <code>allowRelay: true</code>, and no service registration. It counts BLE neighbors and forwards. It does not speak the room protocol, and <code>SessionApp</code> never mounts it. The play config sets relay off because the players are standing in one room: a second hop adds delay and a second copy of a message the epoch counter would then have to ignore. When a table is larger than a single radio neighborhood, that helper is the extension point, still on Bluetooth, still without an internet transport.</p>
+    <h3>Identity signatures</h3>
+    <p>Use <code>sign</code> and <code>verify</code> when a phone must check a statement against a mesh address and cannot simply trust the host id. This game does the smaller check. <code>state</code>, <code>hint</code>, <code>full</code>, and <code>closed</code> are ignored unless <code>from</code> is the host the seat joined.</p>
+
+    <h2 id="wire">Wiring a session</h2>
+    <p><code>SessionApp</code> owns one room for the screen’s lifetime. Callbacks are written into a ref on every render, and the room reads that ref, so a re-render does not restart Bluetooth. On unmount the hook leaves the room.</p>
+<pre><code>const room = useNearbyRoom({
+  appId: APP_ID, // "splitkeys"
+  onMessage: (from, data) =&gt; {
+    bridgeRef.current.gm?.onMessage(from, data);
+    bridgeRef.current.player?.onMessage(from, data);
+  },
+  onPeerJoined: (peer) =&gt; { /* host.peerUp / seat.peerUp */ },
+  onPeerLeft: (peer) =&gt; { /* peerDown */ },
+});</code></pre>
+    <p>The GM path builds a <code>Host</code> with <code>meshSend(room.send)</code> and then calls <code>room.host(pack.meta.title)</code>. The player path builds a <code>Seat</code> and calls <code>room.discover()</code>. <code>meshSend</code> is a few lines: it adapts the engine’s fire-and-forget <code>Send</code> to the helper’s promise, and logs a failure with the message tag. The engine stays synchronous. The radio stays at the edge.</p>
+    <p>Status on the way up is worth showing in a UI, because the slow part is not the story. <code>starting</code> covers permissions, identity, and the Bluetooth wait. <code>hosting</code> means the service is registered. <code>discovering</code> means the sheet may still be empty, which is normal for several seconds. <code>joining</code> can last through retries. <code>error</code> is recoverable by calling <code>host</code> or <code>discover</code> again. Simulators do not grow neighbors. The README’s playtest is two physical phones, a few metres apart, Bluetooth on.</p>
+
+    <h2 id="copy">What to copy</h2>
+    <p>Copy the split. Put rules that must stay true — solutions, seat assignment, the clock, who has seen which clue — in a module that can run under <code>node --test</code>. Put radio unpleasantness in one object that owns the only <code>OfflineProtocol</code> in the process. Let that object speak a tiny envelope, and let the inner messages be your protocol.</p>
+    <p>Copy the star if everyone who matters can hear the host directly. Turn on group mode when you actually want a replicated document and you have already decided that every member may hold it. Turn on the relay helper when a phone in the middle should forward frames and should not learn what they mean. Leave internet disabled until the product is willing to depend on a path out of the room.</p>
+    <p>The mesh SDK, in this repository, is asked to do four things well: give each phone a stable address, find the phone advertising <code>splitkeys-room</code>, hold an encrypted session across a flapping Bluetooth link, and hand the engine a JSON value that may arrive late. The combination to the lock stays in the GM’s process. A dropped packet can delay a clue. It cannot appoint a second game master.</p>
+
+    <footer class="colophon">
+      <p>Primary sources in the repository: <code>mobile/src/mesh/room.ts</code>, <code>mobile/src/mesh/runtime.ts</code>, <code>mobile/src/mesh/envelope.ts</code>, <code>mobile/src/session/bridge.ts</code>, <code>engine/session.ts</code>, <code>engine/runtime.ts</code>. SDK surface as imported from <code>@offline-protocol/mesh-sdk</code> 0.31. This note describes the play path. It does not describe unreleased SDK behavior beyond those imports.</p>
+    </footer>
+  </article>
+</body>
+</html>

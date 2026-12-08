@@ -68,8 +68,8 @@ Keep Bluetooth on and stay within a few metres. Android may need `adb reverse tc
 ### Mesh
 
 - Fixed `appId`: **`splitkeys`** on every install (see `mobile/src/session/bridge.ts`).
-- Vendored nearby-room helper from [offline-app-examples `packages/mesh`](https://github.com/Offline-Protocol/offline-app-examples) — star topology, encrypted JSON `{ t: 'app', d: <engine Msg> }`.
-- Android: BLE + Wi‑Fi Direct (auto-accept). iOS: BLE + local network when on shared Wi‑Fi.
+- Nearby-room helper in `mobile/src/mesh/` (from [offline-app-examples `packages/mesh`](https://github.com/Offline-Protocol/offline-app-examples)) — star topology, encrypted JSON `{ t: 'app', d: <engine Msg> }`.
+- Session transport: Bluetooth on every platform; Wi‑Fi Direct with auto-accept on Android. Internet, Nostr, and Reticulum are off. iOS `Info.plist` still declares local-network and Bonjour usage for the SDK.
 
 ### Content
 
@@ -80,3 +80,4 @@ Keep Bluetooth on and stay within a few metres. Android may need `adb reverse tc
 
 - [flush](https://github.com/mizanxali/flush) — host-authoritative engine + thin `net.ts`
 - [offline-app-examples](https://github.com/Offline-Protocol/offline-app-examples) — `@offline-app-examples/mesh` nearby rooms
+- [Engineering note](docs/blog/building-splitkeys-with-the-offline-protocol-sdk.html) — how this repo uses `@offline-protocol/mesh-sdk` 0.31
